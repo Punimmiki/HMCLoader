@@ -1,0 +1,32 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+artifacts/
+
+# EF Core
+*.db
+*.db-shm
+*.db-wal
+
+# Node / React
+node_modules/
+client/dist/
+client/.vite/
+
+# Env / secrets
+.env
+.env.local
+appsettings.Development.local.json
+appsettings.*.local.json
+
+# OS / editor
+Thumbs.db
+.DS_Store
+
+# Uploaded / generated runtime files (do NOT commit customer data)
+/storage/
+*.uploaded.xls
+*.uploaded.xlsx

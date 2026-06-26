@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Application layer: use-case contracts (interfaces) and DTOs that the engine
+    components implement. Depends only on Domain. No infrastructure references.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\MagicBox.Domain\MagicBox.Domain.csproj" />
+  </ItemGroup>
+</Project>

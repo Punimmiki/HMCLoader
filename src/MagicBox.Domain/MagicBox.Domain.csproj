@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Domain layer: pure C# entities and enums. NO dependencies on EF Core,
+    ASP.NET, NPOI, or any infrastructure. This is the heart of the model and
+    must stay framework-free so it can be unit-tested in isolation.
+  -->
+</Project>

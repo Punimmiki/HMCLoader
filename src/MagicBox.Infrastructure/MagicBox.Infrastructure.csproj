@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Infrastructure layer: concrete implementations of Application abstractions.
+    - NPOI    : reads/writes legacy .xls AND .xlsx (required for the IFI templates).
+    - EPPlus  : optional, nicer .xlsx handling (NonCommercial license).
+    - EF Core : persistence (SQL Server in prod, can swap to Sqlite for local dev).
+  -->
+  <ItemGroup>
+    <PackageReference Include="NPOI" Version="2.7.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.6" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.6" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MagicBox.Domain\MagicBox.Domain.csproj" />
+    <ProjectReference Include="..\MagicBox.Application\MagicBox.Application.csproj" />
+  </ItemGroup>
+</Project>

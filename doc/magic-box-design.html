@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Box — System Design</title>
+<meta name="description" content="ร่างออกแบบระบบ Magic Box (Data Loader) สำหรับเตรียมและนำเข้าข้อมูลสู่ Humantrix อิงโครงสร้าง Salesforce Data Loader">
+
+<style>
+  :root {
+    --ink: #1b1c24;
+    --paper: #fbfafe;
+    --surface: #ffffff;
+    --border: #e6e3f0;
+    --border-strong: #d3cee6;
+    --muted: #6c6982;
+    --faint: #9794a8;
+    --accent: #5b46d9;
+    --accent-soft: #ece9fb;
+    --accent-line: #c9c0f4;
+    --ok: #1d9b57;
+    --ok-soft: #e3f5ea;
+    --err: #d6433a;
+    --err-soft: #fbe7e5;
+    --warn: #b9760c;
+    --warn-soft: #fbefdb;
+    --mono: ui-monospace, "Cascadia Code", "Consolas", "SFMono-Regular", monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --maxw: 1080px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: var(--maxw);
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  /* ---- header ---- */
+  .masthead {
+    border-bottom: 1px solid var(--border);
+    background:
+      radial-gradient(120% 140% at 88% -20%, var(--accent-soft) 0%, rgba(236,233,251,0) 55%),
+      var(--surface);
+  }
+  .masthead .wrap { padding-top: 56px; padding-bottom: 48px; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 18px;
+  }
+  h1 {
+    font-size: clamp(38px, 6vw, 60px);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    font-weight: 760;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h1 .dim { color: var(--faint); font-weight: 500; }
+  .lede {
+    max-width: 60ch;
+    font-size: 18px;
+    color: var(--muted);
+    margin: 22px 0 0;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 28px;
+  }
+  .chip {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-line);
+    color: var(--accent);
+    background: var(--surface);
+  }
+
+  /* ---- sections ---- */
+  section { padding: 56px 0; border-bottom: 1px solid var(--border); }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  h2 {
+    font-size: clamp(24px, 3.4vw, 31px);
+    letter-spacing: -0.02em;
+    font-weight: 720;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .sec-sub { color: var(--muted); margin: 6px 0 32px; max-width: 64ch; }
+
+  h3 {
+    font-size: 16px;
+    font-weight: 680;
+    margin: 0 0 12px;
+    letter-spacing: -0.01em;
+  }
+
+  p { margin: 0 0 14px; }
+
+  /* ---- problem/solution cards ---- */
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 24px 22px;
+  }
+  .card.prob { border-left: 3px solid var(--err); }
+  .card.sol { border-left: 3px solid var(--ok); }
+  .card .tag {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin: 0 0 10px;
+  }
+  .card ul { margin: 0; padding-left: 18px; color: var(--muted); }
+  .card li { margin-bottom: 7px; }
+  .card li b { color: var(--ink); font-weight: 640; }
+
+  /* ---- architecture flow ---- */
+  .arch {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 30px;
+    overflow-x: auto;
+  }
+  .arch-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    min-width: 720px;
+  }
+  .node {
+    flex: 1;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 18px 16px;
+    text-align: center;
+    align-self: center;
+  }
+  .node .nt { font-weight: 680; font-size: 15px; }
+  .node .nd { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .node.core {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 6px 20px -12px var(--accent);
+  }
+  .node.core .nt { color: var(--accent); }
+  .node.dash { border-style: dashed; border-color: var(--border-strong); color: var(--muted); background: var(--paper); }
+  .arrow {
+    flex: 0 0 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--faint);
+    font-size: 22px;
+  }
+  .arrow.soft { color: var(--accent-line); }
+  .arch-caption { margin-top: 18px; font-size: 13px; color: var(--muted); }
+
+  .templates-band {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .tmpl {
+    border: 1.5px dashed var(--accent-line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  .tmpl b { display: block; font-size: 13.5px; }
+  .tmpl span { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+
+  /* ---- data model ---- */
+  .er-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+  }
+  .entity {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .entity-h {
+    background: var(--ink);
+    color: #fff;
+    padding: 11px 16px;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .entity-h .note { font-size: 11px; color: var(--accent-line); font-weight: 400; letter-spacing: 0; }
+  .entity table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .entity td {
+    padding: 7px 16px;
+    border-top: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .entity tr:first-child td { border-top: none; }
+  .fname { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  .ftype { color: var(--faint); font-family: var(--mono); font-size: 11.5px; text-align: right; }
+  .key {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-right: 7px;
+    vertical-align: 1px;
+  }
+  .key.pk { background: var(--accent-soft); color: var(--accent); }
+  .key.fk { background: var(--warn-soft); color: var(--warn); }
+  .rel-note {
+    margin-top: 18px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    line-height: 1.9;
+    overflow-x: auto;
+  }
+  .rel-note .arr { color: var(--accent); }
+
+  /* ---- operations table ---- */
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table.ops { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 640px; background: var(--surface); }
+  table.ops th {
+    text-align: left;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border-strong);
+    background: var(--paper);
+    white-space: nowrap;
+  }
+  table.ops td { padding: 13px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.ops tr:last-child td { border-bottom: none; }
+  .op { font-family: var(--mono); font-weight: 600; color: var(--accent); white-space: nowrap; }
+  .req-yes { color: var(--err); font-weight: 600; }
+  .req-no { color: var(--faint); }
+  .pill {
+    display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    font-family: var(--mono);
+  }
+  .pill.c { background: var(--ok-soft); color: var(--ok); }
+  .pill.u { background: var(--accent-soft); color: var(--accent); }
+  .pill.d { background: var(--err-soft); color: var(--err); }
+  .pill.r { background: var(--warn-soft); color: var(--warn); }
+
+  /* ---- flow steps ---- */
+  .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; counter-reset: s; }
+  .step {
+    display: flex; gap: 15px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .step .n {
+    flex: 0 0 30px; height: 30px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--mono); font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step .body b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+  .step .body span { font-size: 13px; color: var(--muted); }
+  .step.key-step { border-color: var(--accent-line); background: var(--accent-soft); }
+
+  /* ---- results panel ---- */
+  .result-demo {
+    background: #15161d; border-radius: 12px; padding: 20px 22px;
+    font-family: var(--mono); font-size: 13px; color: #d7d5e3;
+    overflow-x: auto; line-height: 1.8;
+  }
+  .result-demo .ln { white-space: pre; }
+  .result-demo .ok { color: #5fd99a; }
+  .result-demo .er { color: #ff8a80; }
+  .result-demo .dim { color: #6f6c82; }
+
+  /* ---- roadmap ---- */
+  .phases { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .phase {
+    border: 1px solid var(--border); border-radius: 12px; padding: 22px; background: var(--surface);
+  }
+  .phase .ph-tag { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 0.08em; text-transform: uppercase; }
+  .phase h3 { margin: 8px 0 10px; }
+  .phase.now { border-top: 3px solid var(--accent); }
+  .phase.next { border-top: 3px solid var(--border-strong); border-style: dashed; }
+  .phase p { color: var(--muted); font-size: 14px; margin: 0; }
+
+  footer { padding: 38px 0 60px; color: var(--faint); font-size: 12.5px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 720px) {
+    .duo, .er-grid, .steps, .phases, .templates-band { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">System Design Draft · v0.1</p>
+    <h1>Magic Box <span class="dim">— Data Loader</span></h1>
+    <p class="lede">เครื่องมือกลางสำหรับ map ไฟล์ลูกค้าหลากหลายรูปแบบ ให้กลายเป็น Template ที่ Humantrix รองรับ — ตั้งค่า mapping ครั้งเดียวต่อลูกค้า แล้วนำกลับมาใช้ซ้ำทุกเดือน อิงโครงสร้างจาก Salesforce Data Loader</p>
+    <div class="meta-row">
+      <span class="chip">Insert</span>
+      <span class="chip">Update</span>
+      <span class="chip">Upsert</span>
+      <span class="chip">Delete</span>
+      <span class="chip">Export</span>
+      <span class="chip">ExportAll</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- 01 problem / solution -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">01</span><h2>ปัญหา &amp; แนวทางแก้</h2></div>
+      <p class="sec-sub">งานเตรียมข้อมูลรายเดือนซ้ำซากและกินเวลา เพราะลูกค้าแต่ละรายส่งไฟล์มาคนละ format</p>
+      <div class="duo">
+        <div class="card prob">
+          <p class="tag">ปัญหาวันนี้</p>
+          <ul>
+            <li>Original file ของลูกค้าแต่ละราย มี <b>Template ไม่เหมือนกัน</b></li>
+            <li>ทุกเดือนพนักงานต้อง <b>map ข้อมูลด้วยมือใหม่ทุกครั้ง</b></li>
+            <li>เสี่ยง error ตอนแปลงให้ตรงรูปแบบที่ระบบรองรับ</li>
+            <li>ไม่มีการ reuse — ความรู้เรื่อง mapping อยู่ในหัวคน</li>
+          </ul>
+        </div>
+        <div class="card sol">
+          <p class="tag">Magic Box แก้ให้</p>
+          <ul>
+            <li><b>Mapping Template ต่อลูกค้า</b> — ตั้งครั้งเดียว ใช้ซ้ำได้</li>
+            <li><b>Auto-map by name</b> เมื่อชื่อคอลัมน์ตรงกับ Blueprint</li>
+            <li>6 operations แบบ Data Loader ครบในตัวเดียว</li>
+            <li>รายงานผล <b>Success / Error ราย Row</b> พร้อมเหตุผล</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 architecture -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">02</span><h2>ภาพรวมสถาปัตยกรรม</h2></div>
+      <p class="sec-sub">ไฟล์ต้นทางวิ่งผ่าน Magic Box ซึ่งดึง Mapping Template ของลูกค้ามาแปลงรูป แล้วออกเป็นไฟล์ที่ระบบรองรับ</p>
+      <div class="arch">
+        <div class="arch-row">
+          <div class="node">
+            <div class="nt">Original File</div>
+            <div class="nd">CSV / Excel จากลูกค้า</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node core">
+            <div class="nt">Magic Box</div>
+            <div class="nd">Map · Validate · Transform</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node">
+            <div class="nt">Manual Import</div>
+            <div class="nd">พนักงานนำเข้าเอง (วันนี้)</div>
+          </div>
+          <div class="arrow soft">⇢</div>
+          <div class="node dash">
+            <div class="nt">Auto → HMTX</div>
+            <div class="nd">เป้าหมายอนาคต</div>
+          </div>
+        </div>
+        <div class="templates-band">
+          <div class="tmpl"><b>Mapping — Customer A</b><span>movement.sdl</span></div>
+          <div class="tmpl"><b>Mapping — Customer B</b><span>compensation.sdl</span></div>
+          <div class="tmpl"><b>Mapping — Customer C</b><span>movement.sdl</span></div>
+        </div>
+        <p class="arch-caption">Mapping Template ถูกเก็บแยกตามลูกค้า และ Magic Box จะหยิบมาใช้อัตโนมัติตามลูกค้า + ประเภท Template ที่เลือก</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 data model -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">03</span><h2>Data Model</h2></div>
+      <p class="sec-sub">หัวใจคือ <b>MappingTemplate</b> ที่ผูก Customer เข้ากับ TargetTemplate และเก็บกฎ map รายคอลัมน์ไว้ใน FieldMapping</p>
+
+      <div class="er-grid">
+        <div class="entity">
+          <div class="entity-h">Customer <span class="note">ลูกค้า</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">code</td><td class="ftype">string</td></tr>
+            <tr><td class="fname">name</td><td class="ftype">string</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">TargetTemplate <span class="note">รูปแบบที่ HMTX รองรับ</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">name</td><td class="ftype">enum</td></tr>
+            <tr><td class="fname">object</td><td class="ftype">string</td></tr>
+            <tr><td class="fname">version</td><td class="ftype">string</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">TargetField <span class="note">field ปลายทาง</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>template_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">name</td><td class="ftype">string</td></tr>
+            <tr><td class="fname">data_type</td><td class="ftype">enum</td></tr>
+            <tr><td class="fname">required</td><td class="ftype">bool</td></tr>
+            <tr><td class="fname">is_external_id</td><td class="ftype">bool</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">MappingTemplate <span class="note">mapping ต่อลูกค้า</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>customer_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>template_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">name</td><td class="ftype">string</td></tr>
+            <tr><td class="fname">updated_at</td><td class="ftype">datetime</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">FieldMapping <span class="note">กฎ map รายคอลัมน์</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>mapping_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">source_column</td><td class="ftype">string</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>target_field_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">transform</td><td class="ftype">expr?</td></tr>
+            <tr><td class="fname">default_value</td><td class="ftype">string?</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">LoadJob <span class="note">การรันแต่ละครั้ง</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>mapping_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">operation</td><td class="ftype">enum</td></tr>
+            <tr><td class="fname">match_field</td><td class="ftype">string?</td></tr>
+            <tr><td class="fname">source_file</td><td class="ftype">path</td></tr>
+            <tr><td class="fname">status</td><td class="ftype">enum</td></tr>
+            <tr><td class="fname">total / ok / err</td><td class="ftype">int</td></tr>
+          </table>
+        </div>
+
+        <div class="entity">
+          <div class="entity-h">JobResultRow <span class="note">ผลราย row</span></div>
+          <table>
+            <tr><td class="fname"><span class="key pk">PK</span>id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname"><span class="key fk">FK</span>job_id</td><td class="ftype">uuid</td></tr>
+            <tr><td class="fname">row_no</td><td class="ftype">int</td></tr>
+            <tr><td class="fname">status</td><td class="ftype">ok|error</td></tr>
+            <tr><td class="fname">message</td><td class="ftype">string</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="rel-note">
+        Customer <span class="arr">1───∞</span> MappingTemplate <span class="arr">∞───1</span> TargetTemplate <span class="arr">1───∞</span> TargetField<br>
+        MappingTemplate <span class="arr">1───∞</span> FieldMapping <span class="arr">∞───1</span> TargetField<br>
+        MappingTemplate <span class="arr">1───∞</span> LoadJob <span class="arr">1───∞</span> JobResultRow
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 operations -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">04</span><h2>Operations Spec</h2></div>
+      <p class="sec-sub">6 operation ตาม Data Loader — จุดสำคัญคือ Update / Upsert / Delete <b>ต้องมี Match field</b> เพื่อระบุ record ปลายทาง</p>
+      <div class="table-scroll">
+        <table class="ops">
+          <thead>
+            <tr>
+              <th>Operation</th><th>ทำอะไร</th><th>ต้องมี Match field?</th><th>หมายเหตุ</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="op">Insert</span> <span class="pill c">create</span></td>
+              <td>สร้าง record ใหม่ทั้งหมด</td>
+              <td class="req-no">ไม่ต้อง</td>
+              <td>ระวังสร้างซ้ำถ้า run ซ้ำ</td>
+            </tr>
+            <tr>
+              <td><span class="op">Update</span> <span class="pill u">modify</span></td>
+              <td>แก้ record ที่มีอยู่</td>
+              <td class="req-yes">ต้องมี — ID</td>
+              <td>row ที่ match ไม่เจอ = error</td>
+            </tr>
+            <tr>
+              <td><span class="op">Upsert</span> <span class="pill u">modify</span> <span class="pill c">create</span></td>
+              <td>เจอ → update / ไม่เจอ → insert</td>
+              <td class="req-yes">ต้องมี — External ID</td>
+              <td>ปลอดภัยสุดสำหรับงานรายเดือน</td>
+            </tr>
+            <tr>
+              <td><span class="op">Delete</span> <span class="pill d">remove</span></td>
+              <td>ลบ record ตาม ID</td>
+              <td class="req-yes">ต้องมี — ID</td>
+              <td>ควรมี soft-delete / ยืนยันก่อน</td>
+            </tr>
+            <tr>
+              <td><span class="op">Export</span> <span class="pill r">read</span></td>
+              <td>ดึงข้อมูล (ไม่รวมที่ถูกลบ)</td>
+              <td class="req-no">ไม่ต้อง</td>
+              <td>ใช้ดึงตั้งต้นไป update</td>
+            </tr>
+            <tr>
+              <td><span class="op">ExportAll</span> <span class="pill r">read</span></td>
+              <td>ดึงข้อมูลรวมที่ถูกลบ/archived</td>
+              <td class="req-no">ไม่ต้อง</td>
+              <td>ใช้ตรวจสอบ / backup</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 user flow -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">05</span><h2>User Flow</h2></div>
+      <p class="sec-sub">8 ขั้นจากไฟล์ดิบ → ผลลัพธ์ — ขั้น Save Mapping คือสิ่งที่ทำให้เดือนถัดไปไม่ต้องเริ่มใหม่</p>
+      <div class="steps">
+        <div class="step"><div class="n">1</div><div class="body"><b>เตรียมไฟล์</b><span>ตั้งชื่อคอลัมน์ตาม Business Blueprint</span></div></div>
+        <div class="step"><div class="n">2</div><div class="body"><b>นำเข้า Magic Box</b><span>upload Original file</span></div></div>
+        <div class="step"><div class="n">3</div><div class="body"><b>เลือก Template</b><span>Movement, Compensation, …</span></div></div>
+        <div class="step"><div class="n">4</div><div class="body"><b>จับคู่คอลัมน์</b><span>Original ↔ Template (auto-map ช่วย)</span></div></div>
+        <div class="step key-step"><div class="n">5</div><div class="body"><b>Save Mapping ★</b><span>เก็บไว้ใช้ซ้ำครั้งถัดไป</span></div></div>
+        <div class="step"><div class="n">6</div><div class="body"><b>เลือก Results</b><span>กำหนดผลลัพธ์ที่จะเก็บ</span></div></div>
+        <div class="step"><div class="n">7</div><div class="body"><b>กด Finish</b><span>ประมวลผลทันที</span></div></div>
+        <div class="step"><div class="n">8</div><div class="body"><b>ดูผล</b><span>Success / Error ราย Row พร้อมเหตุผล</span></div></div>
+      </div>
+
+      <div style="margin-top:24px">
+        <h3>ตัวอย่างผลลัพธ์ราย Row</h3>
+        <div class="result-demo">
+<span class="ln"><span class="dim">JOB #4821 · Upsert · Movement · Customer A · 1,204 rows</span></span>
+<span class="ln"><span class="ok">✔ 1,198 success</span>   <span class="er">✘ 6 error</span></span>
+<span class="ln"><span class="dim">──────────────────────────────────────────</span></span>
+<span class="ln">row 0143  <span class="er">✘ error</span>   Required field "EffectiveDate" is empty</span>
+<span class="ln">row 0298  <span class="er">✘ error</span>   No match for ExternalId "EMP-9920"</span>
+<span class="ln">row 0301  <span class="ok">✔ ok</span>      upserted</span>
+<span class="ln">row 0560  <span class="er">✘ error</span>   Invalid date format "31/13/2026"</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 roadmap -->
+  <section style="border-bottom:none">
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">06</span><h2>Roadmap</h2></div>
+      <p class="sec-sub">เริ่มจาก manual import เพื่อใช้งานได้เร็ว แล้วต่อยอดสู่ auto-import เมื่อ mapping นิ่งและเชื่อถือได้</p>
+      <div class="phases">
+        <div class="phase now">
+          <p class="ph-tag">Phase 1 · วันนี้</p>
+          <h3>Manual Import by User</h3>
+          <p>Magic Box แปลงและ validate ไฟล์ → พนักงาน export ผลออกไปนำเข้า Humantrix เอง คนยังเป็นคนกดยืนยันขั้นสุดท้าย</p>
+        </div>
+        <div class="phase next">
+          <p class="ph-tag">Phase 2 · อนาคต</p>
+          <h3>Auto Import to HMTX</h3>
+          <p>เชื่อม API / Bulk ของ Humantrix โดยตรง — ตั้ง schedule ให้ run mapping ที่ save ไว้อัตโนมัติ ไม่ต้องนำเข้ามือ</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Magic Box — Data Loader · System Design Draft v0.1</span>
+    <span>อิงโครงสร้าง Salesforce Data Loader</span>
+  </div>
+</footer>
+
+</body>
+</html>

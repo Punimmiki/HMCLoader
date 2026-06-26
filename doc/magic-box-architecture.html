@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Box — Architecture</title>
+<meta name="description" content="สถาปัตยกรรมและ runtime flow ของ Magic Box (.NET + React) — Data Loader สำหรับ map OG → Humantrix template, โฟกัส PY-Payroll">
+
+<style>
+  :root {
+    --ink: #1b1c24;
+    --paper: #fbfafe;
+    --surface: #ffffff;
+    --border: #e6e3f0;
+    --border-strong: #d3cee6;
+    --muted: #6c6982;
+    --faint: #9794a8;
+    --accent: #5b46d9;
+    --accent-soft: #ece9fb;
+    --accent-line: #c9c0f4;
+    --teal: #0e8c8c;
+    --teal-soft: #dff3f3;
+    --ok: #1d9b57;
+    --ok-soft: #e3f5ea;
+    --err: #d6433a;
+    --err-soft: #fbe7e5;
+    --warn: #b9760c;
+    --warn-soft: #fbefdb;
+    --mono: ui-monospace, "Cascadia Code", "Consolas", "SFMono-Regular", monospace;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --maxw: 1100px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); line-height: 1.62; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 28px; }
+
+  .masthead { border-bottom: 1px solid var(--border); background: radial-gradient(120% 140% at 85% -25%, var(--accent-soft) 0%, rgba(236,233,251,0) 55%), var(--surface); }
+  .masthead .wrap { padding: 54px 28px 46px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); margin: 0 0 16px; }
+  h1 { font-size: clamp(36px, 5.5vw, 56px); line-height: 1.03; letter-spacing: -0.025em; font-weight: 760; margin: 0; text-wrap: balance; }
+  h1 .dim { color: var(--faint); font-weight: 500; }
+  .lede { max-width: 62ch; font-size: 17.5px; color: var(--muted); margin: 20px 0 0; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .chip { font-family: var(--mono); font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--accent-line); color: var(--accent); background: var(--surface); }
+  .chip.alt { border-color: var(--teal); color: var(--teal); }
+
+  section { padding: 54px 0; border-bottom: 1px solid var(--border); }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; }
+  .sec-num { font-family: var(--mono); font-size: 13px; color: var(--accent); font-weight: 600; }
+  h2 { font-size: clamp(23px, 3.2vw, 30px); letter-spacing: -0.02em; font-weight: 720; margin: 0; text-wrap: balance; }
+  .sec-sub { color: var(--muted); margin: 6px 0 30px; max-width: 66ch; }
+  h3 { font-size: 15.5px; font-weight: 680; margin: 0 0 12px; letter-spacing: -0.01em; }
+  p { margin: 0 0 14px; }
+
+  /* recommendation callout */
+  .callout { display: flex; gap: 18px; background: var(--surface); border: 1px solid var(--accent-line); border-left: 4px solid var(--accent); border-radius: 14px; padding: 22px 24px; }
+  .callout .badge { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: var(--accent); padding: 6px 10px; border-radius: 8px; height: fit-content; }
+  .callout .body b { color: var(--ink); }
+  .callout .body p { margin: 0; color: var(--muted); }
+
+  /* layered architecture */
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  .layer { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+  .layer-h { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--paper); }
+  .layer-h .lt { font-weight: 700; font-size: 14.5px; }
+  .layer-h .lk { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-left: auto; }
+  .layer-h .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .layer-body { padding: 18px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .mod { border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; background: var(--surface); }
+  .mod b { display: block; font-size: 13.5px; margin-bottom: 3px; }
+  .mod span { font-size: 12px; color: var(--muted); }
+  .mod .tech { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-top: 7px; display: inline-block; }
+  .layer.client { border-top: 3px solid var(--teal); }
+  .layer.api { border-top: 3px solid var(--accent); }
+  .layer.engine { border-top: 3px solid var(--warn); }
+  .layer.infra { border-top: 3px solid var(--faint); }
+  .flowdiv { text-align: center; color: var(--faint); font-size: 20px; line-height: 1; }
+
+  /* runtime flow */
+  .seq { display: flex; flex-direction: column; gap: 0; counter-reset: q; }
+  .qstep { display: grid; grid-template-columns: 44px 1fr; gap: 18px; padding: 16px 0; border-bottom: 1px dashed var(--border); }
+  .qstep:last-child { border-bottom: none; }
+  .qstep .qn { font-family: var(--mono); font-weight: 700; font-size: 15px; color: var(--accent); width: 44px; height: 44px; border-radius: 11px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center; }
+  .qstep .qt { font-weight: 660; font-size: 15px; }
+  .qstep .qd { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+  .qstep .qc { font-family: var(--mono); font-size: 11.5px; color: var(--teal); margin-top: 6px; display: inline-block; background: var(--teal-soft); padding: 2px 8px; border-radius: 6px; }
+
+  /* responsibilities table */
+  .table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 600px; background: var(--surface); }
+  th { text-align: left; font-size: 11.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); padding: 12px 16px; border-bottom: 1px solid var(--border-strong); background: var(--paper); white-space: nowrap; }
+  td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .comp { font-family: var(--mono); font-weight: 600; color: var(--accent); white-space: nowrap; }
+
+  /* findings -> model cards */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px 22px; }
+  .card h3 { margin-bottom: 8px; }
+  .card ul { margin: 0; padding-left: 18px; color: var(--muted); }
+  .card li { margin-bottom: 6px; }
+  .card li b { color: var(--ink); }
+  code { font-family: var(--mono); font-size: 0.88em; background: var(--accent-soft); color: var(--accent); padding: 1px 5px; border-radius: 4px; }
+
+  /* phases */
+  .phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .phase { border: 1px solid var(--border); border-radius: 12px; padding: 18px; background: var(--surface); }
+  .phase .pt { font-family: var(--mono); font-size: 11.5px; color: var(--faint); letter-spacing: 0.06em; }
+  .phase h3 { margin: 7px 0 8px; font-size: 14.5px; }
+  .phase p { margin: 0; font-size: 12.8px; color: var(--muted); }
+  .phase.p1 { border-top: 3px solid var(--accent); }
+  .phase.p2 { border-top: 3px solid var(--teal); }
+  .phase.p3 { border-top: 3px solid var(--warn); }
+  .phase.p4 { border-top: 3px solid var(--faint); border-style: dashed; }
+
+  footer { padding: 36px 0 56px; color: var(--faint); font-size: 12.5px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 760px) { .grid2, .phases { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">System Architecture · v0.1 · focus: PY-Payroll</p>
+    <h1>Magic Box <span class="dim">— Architecture</span></h1>
+    <p class="lede">สถาปัตยกรรมและ runtime flow ของเครื่องมือ map ไฟล์ OG ของลูกค้า → Humantrix Interface Template โครงสร้างอิงของจริงที่ parse จากไฟล์ <span style="font-family:var(--mono)">IFI-X8…</span> 18 ไฟล์ในโมดูล Payroll</p>
+    <div class="meta-row">
+      <span class="chip">.NET 8 Web API</span>
+      <span class="chip">React + TypeScript</span>
+      <span class="chip alt">SQL Server</span>
+      <span class="chip alt">NPOI / EPPlus</span>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- 01 what comes first -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">01</span><h2>สิ่งที่ควรมาก่อน</h2></div>
+      <p class="sec-sub">คำถามคือ "เริ่มจากตรงไหน" — คำตอบมาจากสิ่งที่ค้นพบในไฟล์จริง</p>
+      <div class="callout">
+        <span class="badge">เริ่มที่นี่</span>
+        <div class="body">
+          <p style="margin-bottom:8px"><b>Template Catalog คือฐานราก</b> — ต้อง parse ไฟล์ <code>IFI-X8…</code> ให้เป็นข้อมูลที่เชื่อถือได้ก่อน (field, required, datatype, master lookup)</p>
+          <p>เพราะหน้า Mapping, Validation และการ gen ไฟล์ output <b>ทั้งหมดพึ่งพา catalog นี้</b> ถ้า field ปลายทางไม่แม่น สร้างส่วนอื่นไม่ได้เลย — parser ต้นแบบรันได้แล้ว ใช้เป็นเมล็ดต่อยอดได้ทันที</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 findings that shape architecture -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">02</span><h2>ของจริงบอกอะไรเรา</h2></div>
+      <p class="sec-sub">ข้อค้นพบจากการ parse PY-Payroll ที่กำหนดรูปสถาปัตยกรรม</p>
+      <div class="grid2">
+        <div class="card">
+          <h3>โครงสร้าง Template</h3>
+          <ul>
+            <li>1 ไฟล์ = <b>หลาย sheet</b> (entry type) — EmployeeCompensation มี 6 sheet → ต้องเก็บ 3 ชั้น <code>File → Sheet → Field</code></li>
+            <li>Header เป็น <b>band 4-5 แถว</b>: code+required → EN → TH → datatype → note</li>
+            <li>Required 3 แบบ: <code>*</code> required, <code>*/O</code> either-or, ว่าง = optional</li>
+            <li>มี master lookup <code>[M: Currency]</code>, <code>[M: Business Unit]</code></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>สิ่งที่ Mapping ต้องรองรับ</h3>
+          <ul>
+            <li>OG จริงตั้งค่า <b>คงที่</b>: <code>CompensationCode=BONUS</code>, <code>Currency=THB</code>, <code>Period</code> → ต้องมี source แบบ constant</li>
+            <li>บางคอลัมน์ต้อง <b>แปลงค่า</b> (วันที่, รวมยอด) → source แบบ expression</li>
+            <li>datatype: <code>String N</code>, <code>Numeric</code>, <code>Boolean</code>, <code>YYYY/MM/S</code> (period), <code>DD/MM/YYYY</code></li>
+            <li>OG เดิม<b>ฝังชีต template</b>ไว้ คนก๊อปมือ — Magic Box แทน step นี้</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 layered architecture -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">03</span><h2>สถาปัตยกรรมแบบชั้น</h2></div>
+      <p class="sec-sub">4 ชั้น แยกความรับผิดชอบชัด — Engine เป็นแกนกลางที่ทดสอบได้อิสระจาก UI และ DB</p>
+      <div class="stack">
+
+        <div class="layer client">
+          <div class="layer-h"><span class="dot" style="background:var(--teal)"></span><span class="lt">Client</span><span class="lk">React + TypeScript · Vite</span></div>
+          <div class="layer-body">
+            <div class="mod"><b>Upload OG</b><span>ลากไฟล์ลูกค้าเข้า อ่าน header</span></div>
+            <div class="mod"><b>Mapping Studio</b><span>จับคู่คอลัมน์ ↔ field + auto-map + ตั้ง constant/expression</span></div>
+            <div class="mod"><b>Job Monitor</b><span>เลือก operation, run, ดูสถานะ</span></div>
+            <div class="mod"><b>Results View</b><span>Success/Error ราย row + ดาวน์โหลดไฟล์</span></div>
+          </div>
+        </div>
+
+        <div class="flowdiv">▼ REST / JSON</div>
+
+        <div class="layer api">
+          <div class="layer-h"><span class="dot" style="background:var(--accent)"></span><span class="lt">API</span><span class="lk">ASP.NET Core 8 Web API</span></div>
+          <div class="layer-body">
+            <div class="mod"><b>TemplatesController</b><span>list/browse catalog</span></div>
+            <div class="mod"><b>MappingsController</b><span>save/load mapping per customer</span></div>
+            <div class="mod"><b>JobsController</b><span>upload, run, status, results</span></div>
+            <div class="mod"><b>FilesController</b><span>download output</span></div>
+          </div>
+        </div>
+
+        <div class="flowdiv">▼ ใช้งาน</div>
+
+        <div class="layer engine">
+          <div class="layer-h"><span class="dot" style="background:var(--warn)"></span><span class="lt">Application / Domain — Core Engine</span><span class="lk">C# class library · POCO · ทดสอบได้อิสระ</span></div>
+          <div class="layer-body">
+            <div class="mod"><b>TemplateParser</b><span>อ่าน band header → field metadata</span><span class="tech">NPOI</span></div>
+            <div class="mod"><b>OgReader</b><span>อ่านคอลัมน์/แถวจากไฟล์ลูกค้า</span><span class="tech">NPOI / EPPlus</span></div>
+            <div class="mod"><b>MappingResolver</b><span>column / constant / expression → ค่า</span></div>
+            <div class="mod"><b>ValidationEngine</b><span>required, */O, datatype, master lookup</span></div>
+            <div class="mod"><b>TransformEngine</b><span>แปลงวันที่/รวมยอด/แปลง code</span></div>
+            <div class="mod"><b>OutputGenerator</b><span>เขียนไฟล์ตามรูป IFI template</span><span class="tech">NPOI</span></div>
+            <div class="mod"><b>JobRunner</b><span>orchestrate ราย row + เก็บผล</span></div>
+          </div>
+        </div>
+
+        <div class="flowdiv">▼ persist</div>
+
+        <div class="layer infra">
+          <div class="layer-h"><span class="dot" style="background:var(--faint)"></span><span class="lt">Infrastructure</span><span class="lk">EF Core · File storage · (future) HMTX</span></div>
+          <div class="layer-body">
+            <div class="mod"><b>SQL Server</b><span>catalog, mapping, job, results</span><span class="tech">EF Core 8</span></div>
+            <div class="mod"><b>File Storage</b><span>OG ต้นฉบับ + ไฟล์ output</span></div>
+            <div class="mod"><b>Reference Data</b><span>master: Currency, BU, Compensation…</span></div>
+            <div class="mod"><b>HMTX Client</b><span>auto-import (Phase 4)</span><span class="tech">future</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 runtime flow -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">04</span><h2>Runtime Flow</h2></div>
+      <p class="sec-sub">เส้นทางข้อมูลจาก OG ของลูกค้า จนได้ไฟล์พร้อม import — แต่ละ step ระบุ component ที่รับผิดชอบ</p>
+      <div class="seq">
+        <div class="qstep"><div class="qn">1</div><div><div class="qt">Upload OG file</div><div class="qd">พนักงานลากไฟล์ลูกค้าเข้าระบบ — เก็บต้นฉบับไว้</div><span class="qc">Client → FilesController → File Storage</span></div></div>
+        <div class="qstep"><div class="qn">2</div><div><div class="qt">อ่าน header ของ OG</div><div class="qd">ดึงรายชื่อคอลัมน์ + sheet ที่ลูกค้าส่งมา</div><span class="qc">OgReader</span></div></div>
+        <div class="qstep"><div class="qn">3</div><div><div class="qt">เลือก Template + Entry Type</div><div class="qd">เลือกไฟล์ IFI และ sheet ปลายทาง — ระบบดึง field จาก catalog</div><span class="qc">TemplatesController ← Catalog (SQL)</span></div></div>
+        <div class="qstep"><div class="qn">4</div><div><div class="qt">โหลด/สร้าง Mapping</div><div class="qd">ถ้าลูกค้านี้เคย save แล้ว ดึงมาใช้เลย — ถ้าใหม่ auto-map by name + ตั้ง constant/expression</div><span class="qc">MappingResolver · MappingsController</span></div></div>
+        <div class="qstep"><div class="qn">5</div><div><div class="qt">Save Mapping (★ reuse)</div><div class="qd">เก็บ mapping ต่อลูกค้า ใช้ซ้ำเดือนถัดไป</div><span class="qc">MappingsController → SQL</span></div></div>
+        <div class="qstep"><div class="qn">6</div><div><div class="qt">เลือก Operation + Run</div><div class="qd">Insert/Update/Upsert/Delete/Export — JobRunner ไล่ทีละ row</div><span class="qc">JobsController → JobRunner</span></div></div>
+        <div class="qstep"><div class="qn">7</div><div><div class="qt">Validate + Transform ราย row</div><div class="qd">เช็ค required/datatype/master lookup → แปลงค่า → เก็บผลราย row</div><span class="qc">ValidationEngine · TransformEngine</span></div></div>
+        <div class="qstep"><div class="qn">8</div><div><div class="qt">Gen output + รายงานผล</div><div class="qd">เขียนไฟล์ตามรูป IFI template ให้ดาวน์โหลด → แสดง Success/Error ราย row</div><span class="qc">OutputGenerator → Results View</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 responsibilities -->
+  <section>
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">05</span><h2>Component Responsibilities</h2></div>
+      <p class="sec-sub">สัญญาหลักของแต่ละชิ้นใน Core Engine — ส่วนที่ควรเขียน unit test ก่อน</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Component</th><th>Input → Output</th><th>กฎสำคัญ</th></tr></thead>
+          <tbody>
+            <tr><td><span class="comp">TemplateParser</span></td><td>ไฟล์ IFI → <code>TemplateSheet[]</code> + <code>Field[]</code></td><td>อ่าน band 4-5 แถว, แยก code/required/datatype/master</td></tr>
+            <tr><td><span class="comp">OgReader</span></td><td>ไฟล์ OG → header + rows</td><td>รองรับทั้ง .xls (NPOI) และ .xlsx (EPPlus)</td></tr>
+            <tr><td><span class="comp">MappingResolver</span></td><td>row + mapping → ค่าราย field</td><td>source = column / constant / expression</td></tr>
+            <tr><td><span class="comp">ValidationEngine</span></td><td>ค่า field → error[]</td><td>required, <code>*/O</code> either-or, datatype, master lookup</td></tr>
+            <tr><td><span class="comp">TransformEngine</span></td><td>ค่าดิบ → ค่าตามรูป</td><td>วันที่ <code>DD/MM/YYYY</code>, period <code>YYYY/MM/S</code>, code mapping</td></tr>
+            <tr><td><span class="comp">OutputGenerator</span></td><td>rows ที่ผ่าน → ไฟล์ IFI</td><td>วาง header band เดิม + เขียน data ต่อท้าย</td></tr>
+            <tr><td><span class="comp">JobRunner</span></td><td>OG + mapping + op → JobResult</td><td>ไล่ราย row, นับ ok/err, ไม่หยุดทั้งงานเพราะ row เดียว error</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 build order -->
+  <section style="border-bottom:none">
+    <div class="wrap">
+      <div class="sec-head"><span class="sec-num">06</span><h2>ลำดับการ Build (PY ก่อน)</h2></div>
+      <p class="sec-sub">สร้างจากฐานขึ้นบน — มีของใช้งานได้ตั้งแต่เฟสแรก แล้วค่อยขยาย</p>
+      <div class="phases">
+        <div class="phase p1">
+          <p class="pt">Phase 1</p>
+          <h3>Catalog + Schema</h3>
+          <p>เปลี่ยน parser ต้นแบบเป็น TemplateParser จริง, สร้าง DB, นำเข้า PY catalog ทั้ง 18 ไฟล์</p>
+        </div>
+        <div class="phase p2">
+          <p class="pt">Phase 2</p>
+          <h3>Mapping + Engine</h3>
+          <p>หน้า Mapping Studio + Resolver/Validation/Transform + Save mapping ต่อลูกค้า</p>
+        </div>
+        <div class="phase p3">
+          <p class="pt">Phase 3</p>
+          <h3>Run + Output</h3>
+          <p>JobRunner + OutputGenerator + Results view → Manual Import พร้อมใช้จริงกับ Payroll</p>
+        </div>
+        <div class="phase p4">
+          <p class="pt">Phase 4</p>
+          <h3>ขยาย + Auto</h3>
+          <p>เพิ่มโมดูลอื่น (WM, OM, AM…) + เชื่อม HMTX auto-import</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Magic Box — Architecture · v0.1 · PY-Payroll</span>
+    <span>อิงไฟล์จริง IFI-X8 · .NET + React</span>
+  </div>
+</footer>
+
+</body>
+</html>
